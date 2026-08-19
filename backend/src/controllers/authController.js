@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const User = require("../models/User");
 const { generateTempPassword } = require("../utils/password");
 const { generateVerificationToken } = require("../utils/token");
+const { generateAccessToken, generateRefreshToken } = require("../utils/jwt");
 const emailService = require("../services/emailService");
 
 // Controller for authentication-related actions
@@ -72,4 +73,50 @@ async function register(req, res) {
   }
 }
 
-module.exports = { register };
+async function login(req, res) {
+  try {
+    const { email, password } = req.body || {};
+
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
+      return res.status(400).json({ message: "Email and password are required" });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+    const authenticationError = { message: "Authentication failed" };
+
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json(authenticationError);
+    }
+
+    if (!user.isEmailVerified) {
+      return res.status(401).json(authenticationError);
+    }
+
+    const accessToken = generateAccessToken(user._id);
+    const refreshToken = generateRefreshToken(user._id);
+    user.refreshTokenHash = await bcrypt.hash(refreshToken, 10);
+    await user.save();
+
+    return res.status(200).json({
+      accessToken,
+      refreshToken,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res.status(500).json({ message: "An error occurred while logging in" });
+  }
+}
+
+module.exports = { register, login };
