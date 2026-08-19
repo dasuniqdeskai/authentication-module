@@ -1,1 +1,6 @@
 ~WRL*.tmp
+
+# Ignore environment files and node modules
+node_modules/
+.env
+
